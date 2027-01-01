@@ -257,14 +257,6 @@ module.exports = require("process");
 
 /***/ },
 
-/***/ 2203
-(module) {
-
-"use strict";
-module.exports = require("stream");
-
-/***/ },
-
 /***/ 3193
 (module) {
 
@@ -9109,24 +9101,17 @@ const sha1 = /\b[a-f0-9]{40}\b/i;
 const sha256 = /\b[A-Fa-f0-9]{64}\b/i;
 
 let core;
-let glob;
 
 async function run() {
   try {
     core = await __nccwpck_require__.e(/* import() */ 421).then(__nccwpck_require__.bind(__nccwpck_require__, 6421));
-    glob = await Promise.all(/* import() */[__nccwpck_require__.e(421), __nccwpck_require__.e(377)]).then(__nccwpck_require__.bind(__nccwpck_require__, 2377));
     
     const allowlist = core.getInput('allowlist');
     const isDryRun = core.getInput('dry_run') === 'true';
     let hasError = false;
 
     const workflowsPath = process.env['ZG_WORKFLOWS_PATH'] || '.github/workflows';
-    const workflowsGlobber = await glob.create([
-      workflowsPath + '/*.yaml',
-      workflowsPath + '/*.yml'
-    ].join('\n'));
-
-    for await (const file of workflowsGlobber.globGenerator()) {
+    for (const file of listYamlFiles(workflowsPath, true)) {
       const basename = path.basename(file);
       const fileContents = fs.readFileSync(file, 'utf8');
       const yamlContents = yaml.parse(fileContents);
@@ -9176,12 +9161,7 @@ async function run() {
     }
 
     const actionsPath = process.env['ZG_ACTIONS_PATH'] || '.github/actions';
-    const actionsGlobber = await glob.create([
-      actionsPath + '/*/action.yaml',
-      actionsPath + '/*/action.yml'
-    ].join('\n'));
-
-    for await (const file of actionsGlobber.globGenerator()) {
+    for (const file of listYamlFiles(actionsPath, false)) {
       const basename = path.basename(path.dirname(file));
       const fileContents = fs.readFileSync(file, 'utf8');
       const yamlContents = yaml.parse(fileContents);
@@ -9225,6 +9205,30 @@ async function run() {
 }
 
 run();
+
+function listYamlFiles(directory, directChildren) {
+  if (!fs.existsSync(directory)) {
+    return [];
+  }
+
+  const entries = fs.readdirSync(directory, { withFileTypes: true });
+  if (directChildren) {
+    return entries
+      .filter((entry) => entry.isFile() && /\.(?:ya?ml)$/.test(entry.name))
+      .map((entry) => path.join(directory, entry.name))
+      .sort();
+  }
+
+  return entries
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => {
+      const actionDirectory = path.join(directory, entry.name);
+      return fs.readdirSync(actionDirectory)
+        .filter((name) => name === 'action.yaml' || name === 'action.yml')
+        .map((name) => path.join(actionDirectory, name));
+    })
+    .sort();
+}
 
 function getYamlAttribute(yamlContents, attribute) {
   if (yamlContents && typeof yamlContents === 'object' && Object.prototype.hasOwnProperty.call(yamlContents, attribute)) {
